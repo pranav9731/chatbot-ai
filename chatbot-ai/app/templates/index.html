@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chatbot AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <h1>Chatbot AI</h1>
+        <p>Python + Flask + scikit-learn</p>
+      </header>
+      <main class="chat">
+        <div id="messages" class="messages" aria-live="polite"></div>
+      </main>
+      <form id="chat-form" class="composer" autocomplete="off">
+        <input id="message-input" type="text" placeholder="Type a message..." aria-label="Message" />
+        <button id="send-btn" type="submit">Send</button>
+      </form>
+    </div>
+
+    <script>
+      const messagesEl = document.getElementById('messages');
+      const formEl = document.getElementById('chat-form');
+      const inputEl = document.getElementById('message-input');
+
+      function appendMessage(text, role) {
+        const wrapper = document.createElement('div');
+        wrapper.className = `message ${role}`;
+        wrapper.textContent = text;
+        messagesEl.appendChild(wrapper);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      async function sendMessage(text) {
+        appendMessage(text, 'user');
+        appendMessage('…', 'bot thinking');
+
+        try {
+          const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: text })
+          });
+          const data = await res.json();
+          // remove the thinking bubble
+          const thinking = document.querySelector('.message.thinking');
+          if (thinking) thinking.remove();
+          if (data && data.response) {
+            appendMessage(data.response, 'bot');
+          } else if (data && data.error) {
+            appendMessage(`Error: ${data.error}`, 'bot');
+          } else {
+            appendMessage('Unexpected response from server.', 'bot');
+          }
+        } catch (err) {
+          const thinking = document.querySelector('.message.thinking');
+          if (thinking) thinking.remove();
+          appendMessage('Network error. Please try again.', 'bot');
+        }
+      }
+
+      formEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = inputEl.value.trim();
+        if (!text) return;
+        inputEl.value = '';
+        sendMessage(text);
+      });
+    </script>
+  </body>
+  </html>
+
