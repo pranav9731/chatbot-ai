@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chatbot AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <h1>Chatbot AI</h1>
+        <p>Your personal AI chatbot</p>
+      </header>
+      <main class="chat">
+        <div id="messages" class="messages" aria-live="polite"></div>
+      </main>
+      <form id="chat-form" class="composer" autocomplete="off">
+        <input id="message-input" type="text" placeholder="Type a message..." aria-label="Message" />
+        <button id="send-btn" type="submit">Send</button>
+      </form>
+    </div>
+
+    <script>
+  const messagesEl = document.getElementById('messages');
+  const formEl = document.getElementById('chat-form');
+  const inputEl = document.getElementById('message-input');
+
+  let conversationHistory = [];
+
+  function appendMessage(text, role) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `message ${role}`;
+    wrapper.textContent = text;
+    messagesEl.appendChild(wrapper);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return wrapper;
+  }
+
+  async function sendMessage(text) {
+    conversationHistory.push({ role: 'user', parts: [{ text: text }] });
+    appendMessage(text, 'user');
+    
+    const botMessageEl = appendMessage('…', 'bot thinking');
+    let fullResponse = '';
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ history: conversationHistory })
+      });
+
+      if (!res.ok) {
+         const errorText = await res.text();
+         throw new Error(errorText || 'An unknown network error occurred');
+      }
+
+      // We ALWAYS expect a stream now, simplifying the logic
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let isFirstChunk = true;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        fullResponse += chunk;
+        
+        if (isFirstChunk) {
+          botMessageEl.textContent = chunk;
+          botMessageEl.classList.remove('thinking');
+          isFirstChunk = false;
+        } else {
+          botMessageEl.textContent = fullResponse;
+        }
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+      // We ALWAYS save the response to the history
+      conversationHistory.push({ role: 'model', parts: [{ text: fullResponse }] });
+
+    } catch (err) {
+      botMessageEl.textContent = `Error: ${err.message}`;
+      botMessageEl.classList.remove('thinking');
+      conversationHistory.pop(); 
+      console.error(err);
+    }
+  }
+
+  formEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = inputEl.value.trim();
+    if (!text) return;
+    inputEl.value = '';
+    sendMessage(text);
+  });
+</script>
+  </body>
+  </html>
+
